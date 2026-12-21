@@ -1,0 +1,23 @@
+timestamp,source_ip,username,service,action,outcome,method,endpoint,status_code,user_agent,message
+2026-12-19T01:02:10Z,10.0.1.12,nina,sshd,login_success,success,,,200,ssh,Accepted publickey for nina
+2026-12-19T01:04:22Z,10.0.1.19,omar,web,http_request,success,GET,/dashboard,200,Mozilla/5.0,Loaded dashboard
+2026-12-19T01:05:11Z,10.0.1.24,sam,web,http_request,success,GET,/api/profile,200,Mozilla/5.0,Fetched profile
+2026-12-19T01:06:00Z,10.0.1.30,,web,http_request,success,GET,/healthz,200,kube-probe/1.30,Health check ok
+2026-12-19T01:08:14Z,192.0.2.88,,web,http_forbidden,failure,GET,/.env,403,gobuster/3.6,Blocked access to .env
+2026-12-19T01:08:19Z,192.0.2.88,,web,http_client_error,failure,GET,/.git/HEAD,404,gobuster/3.6,Missing resource
+2026-12-19T01:08:25Z,192.0.2.88,,web,http_client_error,failure,GET,/admin/config.php,404,gobuster/3.6,Missing admin config
+2026-12-19T01:08:30Z,192.0.2.88,,web,http_client_error,failure,GET,/wp-login.php,404,gobuster/3.6,Missing wordpress login
+2026-12-19T01:08:36Z,192.0.2.88,,web,http_client_error,failure,GET,/backup.sql,404,gobuster/3.6,Missing backup
+2026-12-19T01:08:41Z,192.0.2.88,,web,http_client_error,failure,GET,/actuator/health,404,gobuster/3.6,Missing actuator
+2026-12-19T01:12:04Z,198.51.100.23,admin,sshd,login_failed,failure,,,401,ssh,Failed password for admin
+2026-12-19T01:12:12Z,198.51.100.23,admin,sshd,login_failed,failure,,,401,ssh,Failed password for admin
+2026-12-19T01:12:20Z,198.51.100.23,root,sshd,login_failed,failure,,,401,ssh,Failed password for root
+2026-12-19T01:12:28Z,198.51.100.23,ops,sshd,login_failed,failure,,,401,ssh,Failed password for ops
+2026-12-19T01:12:34Z,198.51.100.23,deploy,sshd,login_failed,failure,,,401,ssh,Failed password for deploy
+2026-12-19T01:12:41Z,198.51.100.23,admin,sshd,login_failed,failure,,,401,ssh,Failed password for admin
+2026-12-19T01:13:02Z,198.51.100.23,admin,sshd,login_success,success,,,200,ssh,Accepted password for admin
+2026-12-19T01:13:45Z,198.51.100.23,admin,sudo,sudo_command,success,,/usr/bin/cat /etc/shadow,200,sudo,Read shadow password file
+2026-12-19T01:14:20Z,198.51.100.23,admin,web,http_request,failure,GET,/api/export?file=../../../etc/passwd,403,curl/8.5,Traversal blocked
+2026-12-19T01:18:00Z,10.0.1.12,nina,web,http_request,success,GET,/docs,200,Mozilla/5.0,Read docs
+2026-12-19T01:21:14Z,10.0.1.19,omar,web,http_request,success,POST,/api/notes,201,Mozilla/5.0,Saved note
+2026-12-19T01:25:42Z,10.0.1.30,,web,http_request,success,GET,/healthz,200,kube-probe/1.30,Health check ok

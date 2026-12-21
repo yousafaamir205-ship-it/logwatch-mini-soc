@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Logwatch — Mini SOC Workbench</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <!-- Top Header -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+        </div>
+        <div>
+          <span class="brand-title">Logwatch</span>
+          <span class="brand-sub">Mini SOC Workbench</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <label class="sample-select-wrap" title="Switch sample dataset">
+          <span class="sr-only">Load sample log</span>
+          <select id="sampleSelect" class="select-input">
+            <option value="">Sample logs...</option>
+          </select>
+        </label>
+        <button id="exportBtn" class="btn btn-secondary" type="button" title="Download Markdown incident report">
+          Export report
+        </button>
+        <button id="openUploadBtn" class="btn btn-primary" type="button">
+          Upload log
+        </button>
+      </div>
+    </div>
+
+    <nav class="tabbar" aria-label="Dashboard sections">
+      <div class="tabbar-inner">
+        <button class="tab-btn active" data-tab="overview" type="button">Overview</button>
+        <button class="tab-btn" data-tab="timeline" type="button">
+          Attack Timeline <span class="tab-count" id="timelineCount">0</span>
+        </button>
+        <button class="tab-btn" data-tab="alerts" type="button">
+          Alerts <span class="tab-count" id="alertsCount">0</span>
+        </button>
+        <button class="tab-btn" data-tab="ips" type="button">IP Activity</button>
+        <button class="tab-btn" data-tab="logs" type="button">Log Explorer</button>
+      </div>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- Dataset context bar -->
+    <div class="context-bar" id="contextBar">
+      <div class="context-meta">
+        <span>Dataset: <strong class="mono" id="metaDataset">—</strong></span>
+        <span class="dot-sep">·</span>
+        <span>Format: <strong id="metaFormat">—</strong></span>
+        <span class="dot-sep">·</span>
+        <span>Window: <strong class="mono" id="metaWindow">—</strong></span>
+        <span class="dot-sep">·</span>
+        <span>ML Model: <strong id="metaModel">—</strong></span>
+      </div>
+      <div id="activeFilterChip" class="filter-chip hidden">
+        <span>Filtered IP: <strong class="mono" id="activeFilterIp"></strong></span>
+        <button id="clearIpFilterBtn" type="button" aria-label="Clear IP filter">×</button>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Loading placeholder -->
+    <div id="loadingBanner" class="loading-banner hidden">Analyzing log file and running anomaly detection...</div>
+
+    <!-- TAB: OVERVIEW -->
+    <section id="tab-overview" class="tab-panel active">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Events Analyzed</div>
+          <div class="kpi-value mono" id="kpiTotalEvents">0</div>
+          <div class="kpi-note" id="kpiDuration">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Security Alerts</div>
+          <div class="kpi-value mono" id="kpiTotalAlerts">0</div>
+          <div class="kpi-note" id="kpiAlertBreakdown">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Failed Logins</div>
+          <div class="kpi-value mono" id="kpiFailedLogins">0</div>
+          <div class="kpi-note" id="kpiSuccessLogins">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Suspicious IPs</div>
+          <div class="kpi-value mono" id="kpiSuspiciousIps">0</div>
+          <div class="kpi-note" id="kpiUniqueIps">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Peak Anomaly Score</div>
+          <div class="kpi-value mono" id="kpiPeakScore">0</div>
+          <div class="kpi-note">out of 100 (ML risk)</div>
+        </div>
+      </div>
+
+      <!-- AI Incident Summary Card -->
+      <article class="panel summary-panel" id="summaryCard">
+        <div class="panel-header">
+          <div>
+            <div class="summary-title-row">
+              <h2 class="panel-title">Incident Summary</h2>
+              <span class="pill" id="summaryRiskPill">—</span>
+              <span class="engine-badge" id="summaryEngine">Local Analysis Engine</span>
+            </div>
+            <p class="panel-sub" id="summaryHeadline">—</p>
+          </div>
+          <button id="regenSummaryBtn" class="btn btn-secondary btn-sm" type="button">Regenerate summary</button>
+        </div>
+
+        <p class="summary-prose" id="summaryProse">Loading analysis...</p>
+
+        <div class="summary-columns">
+          <div>
+            <h3 class="sub-heading">Recommended Next Steps</h3>
+            <ul class="action-list" id="summaryActions"></ul>
+          </div>
+          <div>
+            <h3 class="sub-heading">Key Findings</h3>
+            <ul class="finding-list" id="summaryFindings"></ul>
+          </div>
+        </div>
+      </article>
+
+      <!-- Charts Row 1 -->
+      <div class="grid-2-1">
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Event Volume Over Time</h2>
+              <p class="panel-sub">Normal activity vs failed attempts and flagged suspicious events</p>
+            </div>
+            <span class="muted mono small" id="bucketNote"></span>
+          </div>
+          <div class="chart-wrap chart-lg">
+            <canvas id="volumeChart"></canvas>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Alert Severity</h2>
+              <p class="panel-sub">Distribution of generated alerts</p>
+            </div>
+          </div>
+          <div class="chart-wrap chart-lg">
+            <canvas id="severityChart"></canvas>
+          </div>
+        </section>
+      </div>
+
+      <!-- Charts Row 2 -->
+      <div class="grid-1-1">
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Alert Categories</h2>
+              <p class="panel-sub">Brute force, access patterns, and unusual IP behavior</p>
+            </div>
+          </div>
+          <div class="chart-wrap chart-md">
+            <canvas id="categoryChart"></canvas>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Top Source IPs by Risk Score</h2>
+              <p class="panel-sub">Scored by Scikit-learn Isolation Forest &amp; behavioral signals</p>
+            </div>
+          </div>
+          <div class="chart-wrap chart-md">
+            <canvas id="topIpsChart"></canvas>
+          </div>
+        </section>
+      </div>
+
+      <!-- Priority Alerts Preview -->
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Priority Alerts</h2>
+            <p class="panel-sub">Click any row to inspect log evidence and update triage status</p>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="viewAllAlertsBtn" type="button">View all alerts</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Severity</th>
+                <th>Alert</th>
+                <th>Source IP</th>
+                <th>Events</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="overviewAlertsBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <!-- TAB: INTERACTIVE ATTACK TIMELINE -->
+    <section id="tab-timeline" class="tab-panel">
+      <section class="panel">
+        <div class="panel-header timeline-header">
+          <div>
+            <h2 class="panel-title">Interactive Attack Timeline</h2>
+            <p class="panel-sub">Walk through suspicious events chronologically across attack phases. Click any point or use Play to trace the incident.</p>
+          </div>
+          <div class="playback-controls">
+            <button id="tlPrevBtn" class="btn btn-secondary btn-sm" type="button" title="Previous event">Prev</button>
+            <button id="tlPlayBtn" class="btn btn-primary btn-sm" type="button">Play</button>
+            <button id="tlNextBtn" class="btn btn-secondary btn-sm" type="button" title="Next event">Next</button>
+            <span class="mono small muted" id="tlCounter">0 / 0</span>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <div class="pill-group" id="tlSeverityFilters">
+            <button class="filter-pill active" data-val="all" type="button">All severities</button>
+            <button class="filter-pill" data-val="critical" type="button">Critical</button>
+            <button class="filter-pill" data-val="high" type="button">High</button>
+            <button class="filter-pill" data-val="medium" type="button">Medium</button>
+          </div>
+          <div class="pill-group" id="tlCategoryFilters">
+            <button class="filter-pill active" data-val="all" type="button">All types</button>
+            <button class="filter-pill" data-val="Brute Force" type="button">Brute Force</button>
+            <button class="filter-pill" data-val="Access Pattern" type="button">Access Pattern</button>
+            <button class="filter-pill" data-val="Unusual IP" type="button">Unusual IP</button>
+          </div>
+          <select id="tlIpFilter" class="select-input select-sm">
+            <option value="all">All source IPs</option>
+          </select>
+        </div>
+
+        <div class="chart-wrap chart-tl">
+          <canvas id="timelineChart"></canvas>
+        </div>
+
+        <div id="tlEmpty" class="empty-state hidden">No suspicious timeline events match your current filters.</div>
+
+        <!-- Focused Event Spotlight -->
+        <div id="tlSpotlight" class="spotlight hidden">
+          <div class="spotlight-top">
+            <div class="spotlight-badges">
+              <span class="pill" id="spSeverity"></span>
+              <span class="phase-tag" id="spPhase"></span>
+              <span class="mono small muted" id="spTime"></span>
+            </div>
+            <div class="spotlight-actions">
+              <button class="btn btn-secondary btn-sm" id="spFilterIpBtn" type="button">Filter by IP</button>
+              <button class="btn btn-secondary btn-sm" id="spOpenAlertBtn" type="button">Open alert</button>
+            </div>
+          </div>
+          <h3 class="spotlight-title" id="spTitle"></h3>
+          <p class="spotlight-detail" id="spDetail"></p>
+          <pre class="raw-code" id="spRaw"></pre>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Chronological Sequence</h2>
+            <p class="panel-sub">Click any entry to jump the timeline marker and view its raw evidence</p>
+          </div>
+        </div>
+        <ol class="timeline-rail" id="timelineRail"></ol>
+      </section>
+    </section>
+
+    <!-- TAB: ALERTS -->
+    <section id="tab-alerts" class="tab-panel">
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Security Alerts</h2>
+            <p class="panel-sub">All rule-based and machine-learning findings ranked by severity</p>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <input id="alertSearch" class="text-input" type="search" placeholder="Search title, IP, or username..." />
+          <select id="alertSevFilter" class="select-input select-sm">
+            <option value="all">All severities</option>
+            <option value="critical">Critical</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+          </select>
+          <select id="alertCatFilter" class="select-input select-sm">
+            <option value="all">All categories</option>
+            <option value="Brute Force">Brute Force</option>
+            <option value="Access Pattern">Access Pattern</option>
+            <option value="Unusual IP">Unusual IP</option>
+          </select>
+          <select id="alertStatusFilter" class="select-input select-sm">
+            <option value="all">All statuses</option>
+            <option value="open">Open</option>
+            <option value="investigating">Investigating</option>
+            <option value="resolved">Resolved</option>
+            <option value="false_positive">False positive</option>
+          </select>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Severity</th>
+                <th>Alert</th>
+                <th>Category</th>
+                <th>Source IP(s)</th>
+                <th>Engine</th>
+                <th>Events</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="alertsBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <!-- TAB: IP ACTIVITY -->
+    <section id="tab-ips" class="tab-panel">
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">IP Activity &amp; Anomaly Profiling</h2>
+            <p class="panel-sub" id="ipModelDesc">Per-IP behavioral features evaluated with Scikit-learn Isolation Forest.</p>
+          </div>
+          <input id="ipSearch" class="text-input" type="search" placeholder="Filter by IP or user..." />
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Source IP</th>
+                <th>Scope</th>
+                <th>Anomaly Score</th>
+                <th>Risk</th>
+                <th>Events</th>
+                <th>Failed Logins</th>
+                <th>Fail Rate</th>
+                <th>Peak / min</th>
+                <th>Key Reasons</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="ipsBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <!-- TAB: LOG EXPLORER -->
+    <section id="tab-logs" class="tab-panel">
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Log Explorer</h2>
+            <p class="panel-sub">Normalized events parsed from the uploaded file (showing up to first 500 records)</p>
+          </div>
+          <span class="mono small muted" id="logCountLabel"></span>
+        </div>
+
+        <div class="filter-bar">
+          <input id="logSearch" class="text-input" type="search" placeholder="Search IP, user, endpoint, message..." />
+          <select id="logOutcomeFilter" class="select-input select-sm">
+            <option value="all">All outcomes</option>
+            <option value="failure">Failure</option>
+            <option value="success">Success</option>
+            <option value="info">Info</option>
+          </select>
+          <label class="checkbox-label">
+            <input type="checkbox" id="logFlaggedOnly" />
+            Flagged suspicious only
+          </label>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table log-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>IP</th>
+                <th>User</th>
+                <th>Service</th>
+                <th>Action / Endpoint</th>
+                <th>Outcome</th>
+                <th>Detection</th>
+              </tr>
+            </thead>
+            <tbody id="logsBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="footer">
+    Static GitHub Pages demo — sample datasets are pre-analyzed with the Python/Flask/Pandas/Scikit-learn backend, and custom uploads run client-side in your browser. <a href="https://github.com/yousafaamir205-ship-it/logwatch-mini-soc" target="_blank" rel="noopener">Run the full Flask backend locally on GitHub →</a>
+  </footer>
+
+  <!-- Alert Detail Drawer -->
+  <div id="drawerBackdrop" class="backdrop hidden"></div>
+  <aside id="alertDrawer" class="drawer hidden" aria-label="Alert details">
+    <div class="drawer-header">
+      <div>
+        <div class="drawer-meta-row">
+          <span class="mono small muted" id="drId"></span>
+          <span class="pill" id="drSeverity"></span>
+          <span class="phase-tag" id="drPhase"></span>
+        </div>
+        <h2 class="drawer-title" id="drTitle"></h2>
+      </div>
+      <button id="closeDrawerBtn" class="icon-btn" type="button" aria-label="Close drawer">×</button>
+    </div>
+
+    <div class="drawer-body">
+      <p class="drawer-desc" id="drDesc"></p>
+
+      <div class="drawer-grid">
+        <div>
+          <span class="kv-label">Category</span>
+          <span class="kv-value" id="drCategory"></span>
+        </div>
+        <div>
+          <span class="kv-label">Detection Engine</span>
+          <span class="kv-value" id="drEngine"></span>
+        </div>
+        <div>
+          <span class="kv-label">Confidence</span>
+          <span class="kv-value mono" id="drConfidence"></span>
+        </div>
+        <div>
+          <span class="kv-label">Matched Events</span>
+          <span class="kv-value mono" id="drCount"></span>
+        </div>
+        <div>
+          <span class="kv-label">First Seen</span>
+          <span class="kv-value mono" id="drFirst"></span>
+        </div>
+        <div>
+          <span class="kv-label">Last Seen</span>
+          <span class="kv-value mono" id="drLast"></span>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <span class="kv-label">Affected IPs</span>
+        <div class="chip-list" id="drIps"></div>
+      </div>
+
+      <div class="drawer-section">
+        <span class="kv-label">Recommended Analyst Checks</span>
+        <p class="advice-box" id="drAdvice"></p>
+      </div>
+
+      <div class="drawer-section">
+        <h3 class="sub-heading">Triage Status &amp; Notes</h3>
+        <div class="triage-controls">
+          <select id="drStatusSelect" class="select-input">
+            <option value="open">Open</option>
+            <option value="investigating">Investigating</option>
+            <option value="resolved">Resolved</option>
+            <option value="false_positive">False positive</option>
+          </select>
+          <button id="drSaveBtn" class="btn btn-primary btn-sm" type="button">Save triage</button>
+        </div>
+        <textarea id="drNotes" class="textarea-input" rows="3" placeholder="Add brief investigation notes..."></textarea>
+      </div>
+
+      <div class="drawer-section">
+        <h3 class="sub-heading">Raw Log Evidence</h3>
+        <div id="drEvidence" class="evidence-list"></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Upload / Paste Modal -->
+  <div id="modalBackdrop" class="backdrop hidden"></div>
+  <div id="uploadModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="uploadModalTitle">
+    <div class="modal-header">
+      <h2 id="uploadModalTitle" class="panel-title">Analyze Server or Auth Logs</h2>
+      <button id="closeModalBtn" class="icon-btn" type="button" aria-label="Close modal">×</button>
+    </div>
+
+    <div class="modal-tabs">
+      <button class="modal-tab active" data-mtab="file" type="button">Upload file</button>
+      <button class="modal-tab" data-mtab="paste" type="button">Paste log text</button>
+    </div>
+
+    <div id="mtab-file" class="modal-body">
+      <div id="dropZone" class="dropzone" tabindex="0">
+        <p class="dropzone-title">Drop a log file here, or click to browse</p>
+        <p class="dropzone-sub">Supports Linux auth.log / syslog, Apache/Nginx access logs, CSV, JSON, and JSONL (max 15 MB)</p>
+        <input id="fileInput" type="file" accept=".log,.txt,.csv,.json,.jsonl,.ndjson" hidden />
+        <p class="mono small" id="selectedFileName"></p>
+      </div>
+    </div>
+
+    <div id="mtab-paste" class="modal-body hidden">
+      <label class="field-label" for="pasteName">Label</label>
+      <input id="pasteName" class="text-input full-width" type="text" value="pasted_auth.log" />
+      <label class="field-label" for="pasteArea">Raw log lines</label>
+      <textarea id="pasteArea" class="textarea-input mono full-width" rows="8" placeholder="Paste sshd auth.log, Nginx combined log, CSV, or JSON lines here..."></textarea>
+    </div>
+
+    <div id="uploadError" class="error-banner hidden"></div>
+
+    <div class="modal-footer">
+      <button id="cancelUploadBtn" class="btn btn-secondary" type="button">Cancel</button>
+      <button id="submitUploadBtn" class="btn btn-primary" type="button">Analyze logs</button>
+    </div>
+  </div>
+
+  <script src="./static_analyzer.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
